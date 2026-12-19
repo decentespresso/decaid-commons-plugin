@@ -1,0 +1,53 @@
+name: Validate and release plugin
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Validate plugin
+        run: |
+          set -euo pipefail
+          node --check commons.reaplugin/plugin.js
+          node --test test/plugin.test.js
+          test -s commons.reaplugin/plugin.js
+          test -s commons.reaplugin/manifest.json
+          jq -e '.id == "commons.reaplugin"' commons.reaplugin/manifest.json >/dev/null
+          jq -e '.apiVersion == 1 and (.version | type == "string")' commons.reaplugin/manifest.json >/dev/null
+          grep -q 'createPlugin' commons.reaplugin/plugin.js
+          manifest_version="$(jq -r '.version' commons.reaplugin/manifest.json)"
+          grep -q "const VERSION = \"$manifest_version\";" commons.reaplugin/plugin.js
+          if [[ "$GITHUB_REF" == refs/tags/v* ]] && [[ "${GITHUB_REF_NAME#v}" != "$manifest_version" ]]; then
+            echo "tag $GITHUB_REF_NAME does not match plugin version $manifest_version" >&2
+            exit 1
+          fi
+
+      - name: Create release archive
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: zip -r "commons.reaplugin-${GITHUB_REF_NAME}.zip" commons.reaplugin
+
+      - name: Create GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --generate-notes --title "$GITHUB_REF_NAME"
+          fi
+          gh release upload "$GITHUB_REF_NAME" \
+            "commons.reaplugin-${GITHUB_REF_NAME}.zip" --clobber
