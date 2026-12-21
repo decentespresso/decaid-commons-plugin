@@ -51,3 +51,8 @@ node --test test/plugin.test.js
 GitHub Actions checks the versions, runs the tests, packages
 `commons.reaplugin/` and publishes one ZIP release asset. Install it in Decaid
 from Plugins → Install plugin → GitHub release: `decentespresso/decaid-commons-plugin`.
+
+## Licence
+
+Copyright (C) 2026 Decent Espresso. This plugin is free software, licensed under the
+[GNU General Public License v3.0](LICENSE).
